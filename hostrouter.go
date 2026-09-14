@@ -41,6 +41,11 @@ func (hr Routes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		router.ServeHTTP(w, r)
 		return
 	}
+	// Map("") is the documented default (README). Map("*") remains the catch-all.
+	if router, ok := hr[""]; ok {
+		router.ServeHTTP(w, r)
+		return
+	}
 	if router, ok := hr["*"]; ok {
 		router.ServeHTTP(w, r)
 		return

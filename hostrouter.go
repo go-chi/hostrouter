@@ -7,52 +7,86 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-type Routes map[string]chi.Router
-
-var _ chi.Routes = Routes{}
-
-func New() Routes {
-	return Routes{}
+type Routes struct {
+	hosts    map[string]chi.Router
+	notFound http.HandlerFunc
 }
 
-func (hr Routes) Match(rctx *chi.Context, method, path string) bool {
+var _ chi.Routes = (*Routes)(nil)
+
+func New() *Routes {
+	return &Routes{hosts: make(map[string]chi.Router)}
+}
+
+func (hr *Routes) Match(rctx *chi.Context, method, path string) bool {
 	return true
 }
 
-func (hr Routes) Find(rctx *chi.Context, method, path string) string {
+func (hr *Routes) Find(rctx *chi.Context, method, path string) string {
 	return ""
 }
 
-func (hr Routes) Map(host string, h chi.Router) {
-	hr[strings.ToLower(host)] = h
+func (hr *Routes) Map(host string, h chi.Router) {
+	if hr.hosts == nil {
+		hr.hosts = make(map[string]chi.Router)
+	}
+	hr.hosts[strings.ToLower(host)] = h
 }
 
-func (hr Routes) Unmap(host string) {
-	delete(hr, strings.ToLower(host))
+func (hr *Routes) Unmap(host string) {
+	if hr.hosts == nil {
+		return
+	}
+	delete(hr.hosts, strings.ToLower(host))
 }
 
-func (hr Routes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	host := requestHost(r)
-	if router, ok := hr[strings.ToLower(host)]; ok {
+// NotFound sets a custom handler for requests whose Host matches no Map entry
+// (including "*" and wildcard hosts). Follows chi's NotFound hook.
+func (hr *Routes) NotFound(handlerFn http.HandlerFunc) {
+	hr.notFound = handlerFn
+}
+
+func (hr *Routes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if router := hr.routerFor(requestHost(r)); router != nil {
 		router.ServeHTTP(w, r)
 		return
 	}
-	if router, ok := hr[strings.ToLower(getWildcardHost(host))]; ok {
-		router.ServeHTTP(w, r)
+	if hr != nil && hr.notFound != nil {
+		hr.notFound(w, r)
 		return
 	}
-	if router, ok := hr["*"]; ok {
-		router.ServeHTTP(w, r)
-		return
+	http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
+}
+
+func (hr *Routes) routerFor(host string) chi.Router {
+	if hr == nil || hr.hosts == nil {
+		return nil
 	}
-	http.Error(w, http.StatusText(404), 404)
+	host = strings.ToLower(host)
+	if router, ok := hr.hosts[host]; ok {
+		return router
+	}
+	if router, ok := hr.hosts[strings.ToLower(getWildcardHost(host))]; ok {
+		return router
+	}
+	if router, ok := hr.hosts["*"]; ok {
+		return router
+	}
+	return nil
 }
 
-func (hr Routes) Routes() []chi.Route {
-	return hr[""].Routes()
+func (hr *Routes) Routes() []chi.Route {
+	if hr == nil || hr.hosts == nil {
+		return nil
+	}
+	r := hr.hosts[""]
+	if r == nil {
+		return nil
+	}
+	return r.Routes()
 }
 
-func (hr Routes) Middlewares() chi.Middlewares {
+func (hr *Routes) Middlewares() chi.Middlewares {
 	return chi.Middlewares{}
 }
 

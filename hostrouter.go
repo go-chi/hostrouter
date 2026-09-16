@@ -32,14 +32,24 @@ func (hr Routes) Unmap(host string) {
 }
 
 func (hr Routes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	host := requestHost(r)
-	if router, ok := hr[strings.ToLower(host)]; ok {
+	host := strings.ToLower(requestHost(r))
+	if router, ok := hr[host]; ok {
 		router.ServeHTTP(w, r)
 		return
 	}
 	if router, ok := hr[strings.ToLower(getWildcardHost(host))]; ok {
 		router.ServeHTTP(w, r)
 		return
+	}
+	// Match mapped patterns with '*' in any label, e.g. api.*.example.com.
+	for pattern, router := range hr {
+		if pattern == "*" {
+			continue
+		}
+		if hostMatchesPattern(pattern, host) {
+			router.ServeHTTP(w, r)
+			return
+		}
 	}
 	if router, ok := hr["*"]; ok {
 		router.ServeHTTP(w, r)
@@ -105,4 +115,30 @@ func getWildcardHost(host string) string {
 		return strings.Join(wildcard, ".")
 	}
 	return strings.Join(parts, ".")
+}
+
+// hostMatchesPattern reports whether host matches a Map() pattern whose
+// labels are either exact or '*'. Label counts must be equal, so
+// "api.*.example.com" matches "api.foo.example.com" but not
+// "api.foo.bar.example.com".
+func hostMatchesPattern(pattern, host string) bool {
+	if pattern == "" || pattern == "*" || pattern == host {
+		return false
+	}
+	pp := strings.Split(pattern, ".")
+	hp := strings.Split(host, ".")
+	if len(pp) != len(hp) {
+		return false
+	}
+	star := false
+	for i := range pp {
+		if pp[i] == "*" {
+			star = true
+			continue
+		}
+		if pp[i] != hp[i] {
+			return false
+		}
+	}
+	return star
 }

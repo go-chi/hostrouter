@@ -27,6 +27,9 @@ func main() {
   // Requests to *.doma.in
   hr.Map("*.doma.in", shortUrlRouter())
 
+  // Requests to api.<tenant>.example.com (wildcard in any label)
+  hr.Map("api.*.example.com", apiRouter())
+
   // Requests to host that isn't defined above
   hr.Map("*", everythingElseRouter())
 

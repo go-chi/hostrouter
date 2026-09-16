@@ -30,6 +30,11 @@ func main() {
   // Requests to host that isn't defined above
   hr.Map("*", everythingElseRouter())
 
+  // Optional: custom handler when no host matches (including "*")
+  // hr.NotFound(func(w http.ResponseWriter, r *http.Request) {
+  //   http.Error(w, "unknown host", http.StatusNotFound)
+  // })
+
   // Mount the host router
   r.Mount("/", hr)
 
